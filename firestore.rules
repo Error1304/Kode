@@ -1,0 +1,78 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // HELPER FUNCTIONS
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // 1. User Validation logic
+    function isValidUser(data) {
+      return data.uid == request.auth.uid 
+          && data.email is string && data.email.size() <= 256
+          && (data.displayName == null || (data.displayName is string && data.displayName.size() <= 128))
+          && data.role in ['USER', 'ADMIN'];
+    }
+
+    // 2. Threat Validation logic
+    function isValidThreat(data) {
+      return data.title is string && data.title.size() <= 500
+          && data.severity in ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO']
+          && data.status in ['NEW', 'ANALYZING', 'REMEDIATED', 'FALSE_POSITIVE']
+          && (data.extractedAssets == null || (data.extractedAssets is list && data.extractedAssets.size() <= 20));
+    }
+
+    // COLLECTIONS
+    
+    // User Profiles
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false; // Users shouldn't list all other users
+      
+      allow create: if isOwner(userId) && isValidId(userId) && isValidUser(incoming()) && incoming().role == 'USER';
+      allow update: if isOwner(userId) && isValidUser(incoming()) 
+                     && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'lastLogin']);
+    }
+
+    // Threat Feed
+    match /threats/{threatId} {
+      allow get: if isEmailVerified();
+      allow list: if isEmailVerified();
+      
+      // Only Admins (defined by a special document or role) can write threats in a real system.
+      // For this tactical demo, we'll allow verified users to track items. 
+      allow create: if isEmailVerified() && isValidId(threatId) && isValidThreat(incoming());
+      allow update: if isEmailVerified() && isValidThreat(incoming())
+                     && (
+                       // Action: Change Status
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+                     );
+    }
+  }
+}

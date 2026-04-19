@@ -1,0 +1,44 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Authenticated system user profile and preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "lastLogin": { "type": "string", "format": "date-time" },
+        "role": { "type": "string", "enum": ["USER", "ADMIN"] }
+      },
+      "required": ["uid", "email"]
+    },
+    "Threat": {
+      "title": "Threat Intel",
+      "description": "Dark web threat intelligence data point.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "source": { "type": "string" },
+        "sourceType": { "type": "string" },
+        "severity": { "type": "string", "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"] },
+        "status": { "type": "string", "enum": ["NEW", "ANALYZING", "REMEDIATED", "FALSE_POSITIVE"] },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "extractedAssets": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["title", "severity", "status"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profile metadata."
+    },
+    "/threats/{threatId}": {
+      "schema": "Threat",
+      "description": "Global threat feed accessible by authenticated users."
+    }
+  }
+}
